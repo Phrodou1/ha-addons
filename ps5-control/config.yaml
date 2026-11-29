@@ -1,8 +1,8 @@
-name: PS5 Control
-version: "0.5.7"
+name: PS5 Control (Wake Fix)
+version: "0.5.8"
 slug: ps5_control
 description: PlayStation 5 control via Sony Remote Play. Exposes HTTP API on :8456 for the Unfolded Circle Remote 3, HA scripts, voice intents, etc. Includes built-in OAuth helper and a Web UI with one-click integration tarball download.
-url: https://github.com/sbr-labs/ha-addons
+url: https://github.com/Phrodou1/ha-addons
 arch:
   - aarch64
   - amd64
