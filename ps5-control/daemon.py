@@ -30,7 +30,9 @@ from typing import Optional
 from aiohttp import web
 
 from pyremoteplay import RPDevice
+from pyremoteplay.ddp import wakeup as ddp_wakeup
 from pyremoteplay.profile import Profiles
+from wakeup_compat import wakeup_credential_from_regist_key
 
 from psn_presence import PsnPresence
 
@@ -301,11 +303,32 @@ class PS5Controller:
             self.device.disconnect()
             await asyncio.sleep(0.2)
 
+    def _send_wakeup(self) -> None:
+        """Send the wake packet, handling pyremoteplay's odd-length key bug."""
+        try:
+            # Keep pyremoteplay's existing behavior when its decoder works.
+            self.device.wakeup(self.user, self.profiles)
+            return
+        except ValueError as exc:
+            if "non-hexadecimal number found in fromhex()" not in str(exc):
+                raise
+
+        # pyremoteplay 0.7.x calls bytes.fromhex() on the inner hex string.
+        # That fails on odd lengths (e.g. 7 digits), even though the key is valid.
+        # Preserve the saved pairing data and only convert for this wake packet.
+        profile = self.device.get_profile(self.user, self.profiles)
+        if not profile:
+            raise ValueError("No registered PS5 profile for wake")
+        key = profile["hosts"][self.device.mac_address]["data"]["RegistKey"]
+        credential = wakeup_credential_from_regist_key(key)
+        ddp_wakeup(self.device.host, credential, host_type=self.device.host_type)
+        log.info("wakeup: used compatible registration-key conversion")
+
     async def wakeup(self) -> bool:
         log.info("wakeup")
-        # RPDevice.wakeup is synchronous; run in executor to avoid blocking loop.
+        # Wake transmission is synchronous; run in executor to avoid blocking loop.
         loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, self.device.wakeup, self.user, self.profiles)
+        await loop.run_in_executor(None, self._send_wakeup)
         # Fire-and-forget warmup: cold-booting a PS5 from rest takes 25–45 s,
         # well past any reasonable HTTP timeout. Return immediately so the
         # caller (driver / activity) sees success as soon as the WoL packet
